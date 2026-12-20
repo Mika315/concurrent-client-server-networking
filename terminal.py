@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Terminal client: UDP discovery, TCP petitions, and a network-free UI."""
+
+import argparse
+import socket
+import time
+
+import protocol
+import ui
+
+UDP_RECEIVE_BUFFER = 65535
+TCP_CONNECT_TIMEOUT = 5
+DISCOVERY_TIMEOUT = 20
+VERDICT_TIMEOUT = 300
+
+
+def open_offer_socket():
+    """Allow several Terminals on the same machine to listen for UDP broadcasts."""
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if hasattr(socket, "SO_REUSEPORT"):
+            udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        udp.bind(("", protocol.OFFER_UDP_PORT))
+        return udp
+    except OSError:
+        udp.close()
+        raise
+
+
+def find_depot(udp, preferred_name=""):
+    """Ignore unrelated datagrams and wait for a valid compatible offer."""
+    deadline = time.monotonic() + DISCOVERY_TIMEOUT
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("No matching Depot offer received")
+        udp.settimeout(remaining)
+        data, (ip, _) = udp.recvfrom(UDP_RECEIVE_BUFFER)
+        try:
+            tcp_port, depot_name = protocol.parse_offer(data)
+        except protocol.ProtocolError:
+            continue
+        if preferred_name and preferred_name.casefold() != depot_name.casefold():
+            continue
+        return ip, tcp_port, depot_name
+
+
+def request_verdict(ip, tcp_port, citizen, petition):
+    """Send one complete petition and read one verdict using a bounded TCP wait."""
+    with socket.create_connection((ip, tcp_port), timeout=TCP_CONNECT_TIMEOUT) as tcp:
+        tcp.sendall(protocol.build_petition(citizen, petition))
+        tcp.settimeout(VERDICT_TIMEOUT)
+        return protocol.read_verdict(tcp)
+
+
+class TerminalStats:
+    """Track completed decisions, errors, response time and in-session history."""
+
+    def __init__(self):
+        self.wins = self.total = self.errors = 0
+        self.wait_sum = 0.0
+        self.harshest = ""
+        self.entries = []
+
+    @property
+    def win_rate(self):
+        return 100 * self.wins / self.total if self.total else 0.0
+
+    @property
+    def average_wait(self):
+        return self.wait_sum / self.total if self.total else 0.0
+
+    @property
+    def rank(self):
+        return "Veteran" if self.total >= 5 else "New arrival"
+
+    def record(self, result, petition, rationale, seconds):
+        if result == protocol.RESULT_UNAVAILABLE:
+            self.errors += 1
+            return
+        won = result == protocol.RESULT_GRANTED
+        self.total += 1
+        self.wins += won
+        self.wait_sum += seconds
+        self.entries.append({"text": petition, "won": won})
+        # Keep a bounded in-memory history; nothing is written to disk.
+        self.entries = self.entries[-10:]
+        if not won:
+            self.harshest = rationale
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Concurrent networking Terminal")
+    parser.add_argument("--depot", default="", help="Optional preferred Depot name")
+    args = parser.parse_args()
+    ui.prepare_output()
+    ui.show_welcome()
+    stats = TerminalStats()
+    citizen = ui.ask_citizen()
+
+    while True:
+        petition = ui.ask_petition(stats.entries)
+        ui.show_started(args.depot)
+        try:
+            # A fresh socket per round avoids stale offers without a drain loop.
+            with open_offer_socket() as udp:
+                with ui.Spinner("Waiting for Depot offers"):
+                    ip, port, name = find_depot(udp, args.depot)
+            ui.show_offer(name, ip)
+            started = time.monotonic()
+            with ui.Spinner("Waiting for a verdict"):
+                result, rival, rationale = request_verdict(ip, port, citizen, petition)
+        except (OSError, protocol.ProtocolError, protocol.ConnectionClosedError) as err:
+            stats.errors += 1
+            ui.show_error(err)
+            ui.show_statistics(stats)
+            continue
+
+        stats.record(result, petition, rationale, time.monotonic() - started)
+        ui.show_verdict(result, rival, rationale)
+        ui.show_statistics(stats)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print("\nTerminal stopped.")
