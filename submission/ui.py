@@ -31,18 +31,6 @@ YELLOW = "\033[93m"
 RESET = "\033[0m"
 CLEAR_LINE = "\033[K"
 
-OVERSEER_ART = r"""
-            .-----------------.
-         .-'   O V E R S E E R  '-.
-        /    _________________     \
-       |    /   .-------.     \     |
-       |   |   (   (@)   )     |    |
-       |    \   '-------'     /     |
-        \    '---------------'     /
-         '-.   [|||||||||||||]  .-'
-            '-----------------'
-"""
-
 SLOGANS = (
     "Welcome! We are the Vaad. We received your complaint, so naturally, we'll send out a survey.",
     "We promise this is our last email. Probably.",
@@ -245,7 +233,6 @@ def ask_depot():
 
 def show_welcome():
     """Print the opening screen."""
-    print(colored(OVERSEER_ART, RED))
     print(panel("RATION TERMINAL - THE VAAD", [SLOGANS[0], random.choice(SLOGANS[1:])]))
 
 
