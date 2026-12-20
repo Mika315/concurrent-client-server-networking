@@ -46,11 +46,15 @@ def find_depot(udp, preferred_name=""):
         return ip, tcp_port, depot_name
 
 
-def request_verdict(ip, tcp_port, citizen, petition):
+def request_verdict(ip, tcp_port, citizen, petition, *, show_progress=False):
     """Send one complete petition and read one verdict using a bounded TCP wait."""
     with socket.create_connection((ip, tcp_port), timeout=TCP_CONNECT_TIMEOUT) as tcp:
         tcp.sendall(protocol.build_petition(citizen, petition))
         tcp.settimeout(VERDICT_TIMEOUT)
+        if show_progress:
+            print("Your complaint has been sent. Expect another survey soon.")
+            with ui.Spinner("Waiting for our fellow Vaad members and an email reply..."):
+                return protocol.read_verdict(tcp)
         return protocol.read_verdict(tcp)
 
 
@@ -105,12 +109,11 @@ def main():
         try:
             # A fresh socket per round avoids stale offers without a drain loop.
             with open_offer_socket() as udp:
-                with ui.Spinner("Waiting for Depot offers"):
+                with ui.Spinner("Waiting for Depot offers - Waiting for everyone to fill out the survey..."):
                     ip, port, name = find_depot(udp, args.depot)
             ui.show_offer(name, ip)
             started = time.monotonic()
-            with ui.Spinner("Waiting for a verdict"):
-                result, rival, rationale = request_verdict(ip, port, citizen, petition)
+            result, rival, rationale = request_verdict(ip, port, citizen, petition, show_progress=True)
         except (OSError, protocol.ProtocolError, protocol.ConnectionClosedError) as err:
             stats.errors += 1
             ui.show_error(err)
@@ -126,4 +129,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError):
-        print("\nTerminal stopped.")
+        print("\nTerminal stopped. WhatsApp and email are officially closed. Complaints will be accepted later.")

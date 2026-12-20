@@ -4,6 +4,12 @@ import io
 import unittest
 from unittest.mock import patch
 
+# Import the actual submission modules, not duplicate test copies.
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "submission"))
+
 import protocol
 import terminal
 import ui
@@ -30,3 +36,19 @@ class UITest(unittest.TestCase):
         with patch("sys.stdout", new_callable=io.StringIO) as out:
             ui.show_statistics(stats)
             self.assertIn("Rations won: 1 of 2", out.getvalue())
+
+
+    def test_required_discovery_message_is_preserved(self):
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            ui.show_started("")
+            self.assertEqual(out.getvalue(), "Terminal started, listening for offers...\n")
+
+    def test_vaad_theme_and_error_details(self):
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            ui.show_welcome()
+            ui.show_error(OSError("connection refused"))
+            text = out.getvalue()
+            self.assertIn("RATION TERMINAL - THE VAAD", text)
+            self.assertIn("Welcome! We are the Vaad.", text)
+            self.assertIn("connection refused", text)
+            self.assertIn("We'll be back soon.", text)

@@ -6,6 +6,12 @@ import threading
 import unittest
 from unittest.mock import patch
 
+# Import the actual submission modules, not duplicate test copies.
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "submission"))
+
 import protocol
 import terminal
 
@@ -86,12 +92,37 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(protocol.encode_name("Ada"), b"Ada" + b"\0" * 29)
 
 
+    def test_wrong_cookie_in_each_tcp_message(self):
+        # Build packets independently of our serializer, as another team would.
+        wrong = 0xDEADBEEF
+        for packet, read in (
+            (struct.pack("!IB32sH", wrong, 3, b"Ada", 2) + b"OK", protocol.read_petition),
+            (struct.pack("!IBB32sH", wrong, 4, 1, b"Bob", 2) + b"OK", protocol.read_verdict),
+        ):
+            with self.subTest(packet=packet):
+                reader, writer = socket.socketpair()
+                with reader, writer:
+                    writer.sendall(packet)
+                    with self.assertRaisesRegex(protocol.ProtocolError, "cookie"):
+                        read(reader)
+
+    def test_independent_valid_petition_and_verdict(self):
+        # Valid bytes constructed with the assignment's literal field layout.
+        reader, writer = socket.socketpair()
+        with reader, writer:
+            writer.sendall(struct.pack("!IB32sH", 0xABCDDCBA, 3, b"External", 5) + b"hello")
+            self.assertEqual(protocol.read_petition(reader), ("External", "hello"))
+            writer.sendall(struct.pack("!IBB32sH", 0xABCDDCBA, 4, 1, b"Rival", 2) + b"OK")
+            self.assertEqual(protocol.read_verdict(reader), (1, "Rival", "OK"))
+
+
 class TerminalDiscoveryTest(unittest.TestCase):
     def test_ignores_invalid_and_unpreferred_offers(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp, \
                 socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
             udp.bind(("127.0.0.1", 0))
-            for data in (b"junk", protocol.build_offer(4321, "Other"),
+            for data in (b"junk", protocol.build_offer(1111, "Chosen") + b"extra",
+                         protocol.build_offer(4321, "Other"),
                          protocol.build_offer(9876, "Chosen")):
                 sender.sendto(data, udp.getsockname())
             self.assertEqual(terminal.find_depot(udp, "chosen"),
@@ -111,5 +142,35 @@ class TerminalDiscoveryTest(unittest.TestCase):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         with patch.object(protocol, "OFFER_UDP_PORT", port):
-            with terminal.open_offer_socket(), terminal.open_offer_socket():
-                pass
+            with terminal.open_offer_socket() as first, terminal.open_offer_socket() as second, \
+                    socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+                # Prove both listeners can receive the same loopback broadcast,
+                # not merely bind without an Address already in use error.
+                sender.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                packet = struct.pack("!IBH32s", 0xABCDDCBA, 2, 1234, b"Peer")
+                sender.sendto(packet, ("127.255.255.255", port))
+                for listener in (first, second):
+                    listener.settimeout(2)
+                    self.assertEqual(listener.recvfrom(65535)[0], packet)
+
+
+    def test_independent_wire_server_against_terminal(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            listener.settimeout(3)
+            seen = []
+            def peer():
+                conn, _ = listener.accept()
+                with conn, conn.makefile("rb") as stream:
+                    conn.settimeout(3)
+                    cookie, kind, name, length = struct.unpack("!IB32sH", stream.read(39))
+                    seen.append((cookie, kind, name.rstrip(b"\x00"), stream.read(length)))
+                    conn.sendall(struct.pack("!IBB32sH", 0xABCDDCBA, 4, 1, b"Peer", 2) + b"OK")
+            thread = threading.Thread(target=peer, daemon=True)
+            thread.start()
+            self.assertEqual(terminal.request_verdict("127.0.0.1", listener.getsockname()[1],
+                                                     "Ada", "hello"), (1, "Peer", "OK"))
+            thread.join(3)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(seen, [(0xABCDDCBA, 3, b"Ada", b"hello")])

@@ -18,21 +18,29 @@ What is checked:
 Runs on a laptop, without the lab: it starts its own fake Overseer on
 127.0.0.1. Python 3 standard library only.
 
-Usage (in the folder with depot.py):
+Usage (from the repository root):
     python3 -m unittest discover -s tests -v
 Set VERBOSE=1 to see the Depot's log lines.
 """
 
+import errno
 import json
+import struct
 import os
 import socket
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import Mock, patch
+
+# Import the actual submission modules, not duplicate test copies.
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "submission"))
 
 import depot
-import overseer_client
 import protocol
 
 # ----------------------------------------------------------------------------
@@ -147,16 +155,20 @@ class DepotConcurrencyTest(unittest.TestCase):
     def setUp(self):
         # Make the test quick and quiet, and put everything back afterwards.
         self.saved = (depot.RIVAL_WAIT_SECONDS, depot.log,
-                      overseer_client.DEFAULT_RETRY_DELAY)
+                      depot.DEFAULT_RETRY_DELAY)
         depot.RIVAL_WAIT_SECONDS = SHORT_RIVAL_WAIT
-        overseer_client.DEFAULT_RETRY_DELAY = 0.1
+        depot.DEFAULT_RETRY_DELAY = 0.1
         if not os.environ.get("VERBOSE"):
             depot.log = lambda message: None
+        # Integration tests must not send offers into the shared lab network.
+        broadcast = patch.object(depot, "BROADCAST_ADDRESS", "127.255.255.255")
+        broadcast.start()
+        self.addCleanup(broadcast.stop)
         self.overseer = FakeOverseer(OVERSEER_DELAY)
 
     def tearDown(self):
         (depot.RIVAL_WAIT_SECONDS, depot.log,
-         overseer_client.DEFAULT_RETRY_DELAY) = self.saved
+         depot.DEFAULT_RETRY_DELAY) = self.saved
         self.overseer.stop()
 
     def start_depot(self, overseer_url):
@@ -264,6 +276,55 @@ class DepotConcurrencyTest(unittest.TestCase):
         # The Depot is still alive and accepts new Terminals afterwards.
         again = run_terminals(d.tcp_port, ["After1", "After2"])
         self.assert_no_errors(again, 2)
+
+
+    def test_unexpected_adjudication_exception_gives_both_0xF(self):
+        d = self.start_depot(self.overseer.url)
+        with patch.object(depot, "adjudicate", side_effect=ValueError("malformed verdict")):
+            results = run_terminals(d.tcp_port, ["Bad1", "Bad2"])
+        self.assert_no_errors(results, 2)
+        self.assertTrue(all(r["result"] == 0xF for r in results.values()))
+        self.assertEqual(d.stats.overseer_failures, 1)
+        again = run_terminals(d.tcp_port, ["Good1", "Good2"])
+        self.assert_no_errors(again, 2)
+        self.assertEqual({r["result"] for r in again.values()}, {0, 1})
+
+    def test_independent_wire_clients_against_depot(self):
+        d = self.start_depot(self.overseer.url)
+        # Do not use our packet builder or parser: emulate two external clients.
+        with socket.create_connection(("127.0.0.1", d.tcp_port), timeout=5) as a, \
+                socket.create_connection(("127.0.0.1", d.tcp_port), timeout=5) as b:
+            a.sendall(struct.pack("!IB32sH", 0xABCDDCBA, 3, b"PeerA", 3) + b"one")
+            b.sendall(struct.pack("!IB32sH", 0xABCDDCBA, 3, b"PeerB", 3) + b"two")
+            verdicts = []
+            for sock, expected_rival in ((a, b"PeerB"), (b, b"PeerA")):
+                with sock.makefile("rb") as stream:
+                    cookie, kind, result, rival, length = struct.unpack("!IBB32sH", stream.read(40))
+                    self.assertEqual((cookie, kind, rival.rstrip(b"\x00")),
+                                     (0xABCDDCBA, 4, expected_rival))
+                    self.assertEqual(len(stream.read(length)), length)
+                    verdicts.append(result)
+            self.assertEqual(set(verdicts), {0, 1})
+
+
+class AcceptLoopTest(unittest.TestCase):
+    def test_transient_accept_failure_waits_and_fatal_failure_stops(self):
+        d = depot.Depot("AcceptTest", 0, "http://127.0.0.1:1")
+        real_socket = d.server_socket
+        fake_socket = Mock()
+        fake_socket.accept.side_effect = [OSError(errno.ECONNABORTED, "temporary"),
+                                          OSError(errno.EBADF, "permanent")]
+        try:
+            with patch.object(d, "server_socket", fake_socket), \
+                    patch.object(d, "offer_loop"), \
+                    patch.object(d.stop_event, "wait", wraps=d.stop_event.wait) as wait:
+                with self.assertRaises(OSError):
+                    d.run()
+                wait.assert_called_once_with(depot.ACCEPT_RETRY_DELAY)
+                self.assertEqual(fake_socket.accept.call_count, 2)
+                self.assertTrue(d.stop_event.is_set())
+        finally:
+            real_socket.close()
 
 
 if __name__ == "__main__":

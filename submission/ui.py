@@ -44,19 +44,21 @@ OVERSEER_ART = r"""
 """
 
 SLOGANS = (
-    "Your hunger has been assigned a sequence number.",
-    "Petitions are reliable. Mercy is best effort.",
-    "Time to live: decreasing.",
+    "Welcome! We are the Vaad. We received your complaint, so naturally, we'll send out a survey.",
+    "We promise this is our last email. Probably.",
+    "Behind every successful Vaad is an unanswered WhatsApp message.",
 )
 WIN_LINES = (
-    "ACK. You may eat tonight.",
-    "Your hunger has been acknowledged.",
+    "THEY FINALLY REPLIED TO OUR EMAIL!",
+    "Our 17 follow-up emails finally paid off!",
 )
 LOSS_LINES = (
-    "Connection to dinner refused.",
-    "Your dinner was dropped. It will not be retransmitted.",
+    "Your request was rejected. Have you tried contacting another department?",
+    "Your complaint has been forwarded to someone who won't answer.",
 )
-SILENT_LINES = ("The Overseer is silent. Nobody eats on a timeout.",)
+SILENT_LINES = (
+    "The Overseer hasn't replied. Time for another follow-up email.",
+)
 
 
 # ---------- Building blocks ----------
@@ -185,7 +187,7 @@ def read_text(prompt):
 def ask_citizen():
     """Read a name that fits in the packet."""
     while True:
-        citizen = read_text("Citizen name: ")
+        citizen = read_text("Citizen name (anonymous complaints are not accepted): ")
         if citizen and "\x00" not in citizen:
             if len(citizen.encode("utf-8")) <= NAME_SIZE:
                 return citizen
@@ -210,7 +212,7 @@ def ask_petition(entries):
         print("Write a new petition, or type # and a number to reuse one.")
 
     while True:
-        petition = read_text("Petition: ")
+        petition = read_text("Petition (tell the Vaad what went wrong this time): ")
 
         # Only a complete "#number" is a choice; other text is a petition.
         choice = re.fullmatch(r"#([0-9]{1,3})", petition)
@@ -244,7 +246,7 @@ def ask_depot():
 def show_welcome():
     """Print the opening screen."""
     print(colored(OVERSEER_ART, RED))
-    print(panel("RATION TERMINAL", [random.choice(SLOGANS)]))
+    print(panel("RATION TERMINAL - THE VAAD", [SLOGANS[0], random.choice(SLOGANS[1:])]))
 
 
 def show_started(preferred_name):
@@ -262,12 +264,13 @@ def show_offer(depot_name, ip):
 def show_error(error):
     """Print a communication failure."""
     print(colored(f"Communication failed: {clean_text(str(error))}", RED))
+    print(colored("We're exhausted from all the messages. We'll be back soon.", RED))
 
 
 def show_verdict(result, rival, rationale):
     """Reveal the decision, and then type the rationale slowly."""
     if sys.stdout.isatty():
-        print(colored("The Overseer has decided...", YELLOW))
+        print(colored("The Overseer has decided... Check your inbox!", YELLOW))
         time.sleep(DRAMATIC_PAUSE)
 
     if result == GRANTED:
@@ -292,7 +295,7 @@ def show_statistics(stats):
     ]
     if stats.harshest:
         lines.append(f"Harshest rationale: {shorten(stats.harshest)}")
-    print(panel("YOUR STATISTICS", lines, YELLOW))
+    print(panel("Vaad Productivity Report - Yes, We Actually Work.", lines, YELLOW))
     print()
 
 
@@ -300,12 +303,12 @@ def show_statistics(stats):
 
 def depot_banner(name):
     """Return the opening screen of the Depot."""
-    return panel(f"DEPOT: {clean_text(name)}", ["Pairing the hungry since the Singularity."])
+    return panel(f"DEPOT: {clean_text(name)}", ["Solving student problems, one unnecessary survey at a time."])
 
 
 def depot_dashboard(values):
     """Return the Depot statistics as a panel."""
-    return panel("DEPOT DASHBOARD", [
+    return panel("Vaad Management Report - We Deserve Academic Credits.", [
         f"Petitions received:       {values['received']}",
         f"Pairs judged:             {values['judged']}",
         f"Overseer errors survived: {values['errors']}",

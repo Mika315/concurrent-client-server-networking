@@ -10,7 +10,13 @@ from email.message import Message
 from email.utils import format_datetime
 from unittest.mock import patch
 
-import overseer_client as api
+# Import the actual submission modules, not duplicate test copies.
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "submission"))
+
+import depot as api
 
 
 def http_error(code, body, retry_after=None):
@@ -21,8 +27,10 @@ def http_error(code, body, retry_after=None):
                                   headers, io.BytesIO(body))
 
 
-def response(body):
-    return io.BytesIO(json.dumps(body).encode())
+def response(body, status=200):
+    resp = io.BytesIO(json.dumps(body).encode())
+    resp.status = status
+    return resp
 
 
 class HTTPTest(unittest.TestCase):
@@ -89,3 +97,45 @@ class HTTPTest(unittest.TestCase):
                                                        return_value=response(body)):
                 with self.assertRaises(api.OverseerUnavailableError):
                     self.call()
+
+
+    def test_retry_after_30_seconds_not_shortened(self):
+        error = http_error(429, b'{"error":"wait"}', "30")
+        with patch.object(api.urllib.request, "urlopen",
+                          side_effect=[error, response({"winner": 0, "rationale": "OK"})]) as post, \
+                patch.object(api.time, "sleep") as sleep:
+            self.assertEqual(self.call(), (0, "OK"))
+            self.assertEqual(post.call_count, 2)
+            sleep.assert_called_once_with(30.0)
+
+    def test_invalid_retry_after(self):
+        for value in ("-1", "NaN", "Infinity", "not a date"):
+            with self.subTest(value=value):
+                headers = Message()
+                headers["Retry-After"] = value
+                self.assertIsNone(api._retry_delay_from_headers(headers))
+
+    def test_non_200_success_status_is_unavailable(self):
+        with patch.object(api.urllib.request, "urlopen",
+                          return_value=response({"winner": 0, "rationale": "OK"}, status=201)) as post:
+            with self.assertRaisesRegex(api.OverseerUnavailableError, "expected HTTP 200"):
+                self.call()
+            post.assert_called_once()
+
+    def test_retry_budget_limits_wait_and_socket_timeout(self):
+        error = http_error(503, b'{"error":"busy"}', "30")
+        with patch.object(api, "HTTP_TOTAL_TIMEOUT", 5), \
+                patch.object(api.urllib.request, "urlopen", side_effect=error) as post, \
+                patch.object(api.time, "sleep") as sleep:
+            with self.assertRaises(api.OverseerUnavailableError):
+                self.call()
+            post.assert_called_once()
+            self.assertLessEqual(post.call_args.kwargs["timeout"], 5)
+            sleep.assert_not_called()
+
+    def test_invalid_json_is_unavailable(self):
+        resp = io.BytesIO(b"not JSON")
+        resp.status = 200
+        with patch.object(api.urllib.request, "urlopen", return_value=resp):
+            with self.assertRaises(api.OverseerUnavailableError):
+                self.call()
