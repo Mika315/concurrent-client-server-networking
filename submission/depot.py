@@ -14,7 +14,7 @@ Pairing: a shared waiting list protected by a lock. When a petition arrives and
 someone is already waiting, the two are paired. Otherwise the petition waits up
 to RIVAL_WAIT_SECONDS, and then gets paired with a fake rival.
 
-Usage: python3 depot.py [--name NAME] [--port PORT] [--overseer URL]
+
 """
 
 import argparse
