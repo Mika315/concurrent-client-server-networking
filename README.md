@@ -33,7 +33,6 @@ submission/
   terminal.py        UDP discovery and TCP client
   protocol.py        Shared packet encoding, decoding and validation
   ui.py              User interface, no network access
-  UI_OLD.py          Previous interface design, not used by the program
   best-petition.txt  Course demonstration input
   worst-petition.txt Fallback petition
   README.md          Standalone submission run instructions
