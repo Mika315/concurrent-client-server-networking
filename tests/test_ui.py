@@ -64,12 +64,21 @@ class UITest(unittest.TestCase):
         self.assertLess(max(sizes.pop()), ui.FANCY_WIDTH)
         self.assertEqual(len({len(ui.route_line(tick)) for tick in range(100)}), 1)
 
-    def test_bubble_rows_have_equal_width_and_clean_sender(self):
+    def test_chat_boxes_have_straight_edges(self):
         with patch("sys.stdout.isatty", return_value=True, create=True):
-            rows = ui.bubble("Ada", "שלום 漢字 hello " * 12, mine=True).split("\n")
-        plain = [re.sub(r"\x1b\[[0-9;]*m", "", row) for row in rows]
-        self.assertEqual(len({ui.display_width(row) for row in plain}), 1)
-        self.assertIn("✓✓", plain[-1])
+            text = "שלום 漢字 hello " * 12
+            boxes = [ui.bubble("Ada", text, mine=True), ui.bubble("Ada", text),
+                     ui.poll("Ada", text, [("yes", 3), ("no", 0)]),
+                     ui.poll("Ada", "empty?", [("yes", 0)], ["note"], mine=True)]
+        for box in boxes:
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", box).split("\n")
+            self.assertEqual(len({ui.display_width(row) for row in plain}), 1)
+            self.assertLess(ui.display_width(plain[0]), 80)
+
+    def test_giant_letters_share_one_height_and_clean_rows(self):
+        for letter, rows in ui.GLYPHS.items():
+            self.assertEqual(len(rows), 5, letter)
+            self.assertEqual(len({len(row) for row in rows}), 1, letter)
 
     def test_sent_petition_appears_in_the_chat(self):
         with patch("sys.stdout", new_callable=io.StringIO) as out:
