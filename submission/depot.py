@@ -60,7 +60,7 @@ VERDICT_SEND_TIMEOUT = 10
 
 FAKE_RIVAL_NAME = "IS Vaad"
 WORST_PETITION_FILE = Path(__file__).resolve().with_name("worst-petition.txt")
-FAKE_RIVAL_FALLBACK_TEXT = "I didn't fill out the Vaad's survey."   # used if the file is missing
+FAKE_RIVAL_FALLBACK_TEXT = "I'm not hungry, I already ate my neighbour's ration, and I didn't fill out the Vaad's survey."   # used if the file is missing
 OVERSEER_DOWN_MESSAGE = "The Overseer could not be reached. No ration was decided."
 
 
@@ -210,9 +210,18 @@ def adjudicate(citizen0, text0, citizen1, text1, base_url=OVERSEER_BASE_URL, log
 # ----------------------------------------------------------------------------
 # Small helpers
 # ----------------------------------------------------------------------------
+OUTPUT_LOCK = threading.Lock()   # one thread prints at a time, so lines never mix
+
+
+def show(text):
+    """Print one complete text (a log line or a whole panel) from any thread."""
+    with OUTPUT_LOCK:
+        print(text, flush=True)
+
+
 def log(message):
     """Print a log line with a timestamp and the thread name (helps debugging in the lab)."""
-    print(f"{time.strftime('%H:%M:%S')} [{threading.current_thread().name}] {ui.clean_text(message)}", flush=True)
+    show(f"{time.strftime('%H:%M:%S')} [{threading.current_thread().name}] {ui.clean_text(message)}")
 
 
 def get_local_ip(overseer_url=OVERSEER_BASE_URL):
@@ -258,6 +267,7 @@ class DepotStats:
 
     def __init__(self):
         self.lock = threading.Lock()
+        self.started = time.monotonic()
         self.terminals_served = 0
         self.pairs_judged = 0
         self.fake_rivals = 0
@@ -272,11 +282,17 @@ class DepotStats:
         with self.lock:
             self.slowest_verdict = max(self.slowest_verdict, seconds)
 
-    def summary(self):
+    def snapshot(self):
+        """Copy all counters at one moment, for ui.depot_dashboard()."""
         with self.lock:
-            return (f"served={self.terminals_served} pairs={self.pairs_judged} "
-                    f"fakes={self.fake_rivals} overseer_failures={self.overseer_failures} "
-                    f"slowest={self.slowest_verdict:.1f}s")
+            return {
+                "received": self.terminals_served,
+                "judged": self.pairs_judged,
+                "fakes": self.fake_rivals,
+                "errors": self.overseer_failures,
+                "slowest": self.slowest_verdict,
+                "uptime": time.monotonic() - self.started,
+            }
 
 
 # ----------------------------------------------------------------------------
@@ -391,7 +407,7 @@ class Depot:
         else:
             name1, text1 = second.citizen, second.text
 
-        log(f"asking the Overseer: {name0!r} vs {name1!r}. Waiting for an email reply after spamming them on WhatsApp...")
+        log(f"asking the Overseer: {name0!r} vs {name1!r}. The Overseer is thinking...")
         started = time.monotonic()
         try:
             # Waiting for a slot blocks the client thread, not the accept loop.
@@ -419,7 +435,7 @@ class Depot:
         self.send_verdict(first, results[0], name1, rationale)
         if second is not None:
             self.send_verdict(second, results[1], name0, rationale)
-        log(f"stats: {self.stats.summary()}")
+        show(ui.depot_dashboard(self.stats.snapshot()))
 
     def send_verdict(self, pending, result, rival_name, rationale):
         """Send one verdict packet and close the connection. A Terminal that has
@@ -438,6 +454,7 @@ class Depot:
         self.server_socket.close()
 
     def run(self):
+        ui.prepare_output()
         print(ui.depot_banner(self.name), flush=True)
         print(f"Depot started, listening on IP address {get_local_ip(self.overseer_url)} "
               f"(TCP port {self.tcp_port}; {self.workers} adjudication slots)", flush=True)
@@ -487,7 +504,7 @@ def main():
     try:
         Depot(args.name, args.port, args.overseer, workers=args.workers).run()
     except KeyboardInterrupt:
-        print("\nDepot stopped. WhatsApp and email are officially closed. Complaints will be accepted later.")
+        print("\nDepot stopped. WhatsApp and email are officially closed. Petitions will be accepted later.")
 
 
 if __name__ == "__main__":

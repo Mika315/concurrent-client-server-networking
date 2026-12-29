@@ -52,8 +52,8 @@ def request_verdict(ip, tcp_port, citizen, petition, *, show_progress=False):
         tcp.sendall(protocol.build_petition(citizen, petition))
         tcp.settimeout(VERDICT_TIMEOUT)
         if show_progress:
-            print("Your complaint has been sent. Expect another survey soon.")
-            with ui.Spinner("Waiting for our fellow Vaad members and an email reply..."):
+            ui.show_sent(citizen, petition)
+            with ui.Spinner("Waiting for a rival and the Overseer's verdict (they never answer emails)..."):
                 return protocol.read_verdict(tcp)
         return protocol.read_verdict(tcp)
 
@@ -79,17 +79,27 @@ class TerminalStats:
     def rank(self):
         return "Veteran" if self.total >= 5 else "New arrival"
 
+    def remember(self, petition, won):
+        """Save a petition for reuse. won is True, False, or None if undecided."""
+        self.entries.append({"text": petition, "won": won})
+        # Keep a bounded in-memory history; nothing is written to disk.
+        self.entries = self.entries[-10:]
+
+    def record_failure(self, petition):
+        """Count a failed round and keep its petition, so it can be sent again."""
+        self.errors += 1
+        self.remember(petition, None)
+
     def record(self, result, petition, rationale, seconds):
+        """Update the statistics after a verdict packet arrived."""
         if result == protocol.RESULT_UNAVAILABLE:
-            self.errors += 1
+            self.record_failure(petition)
             return
         won = result == protocol.RESULT_GRANTED
         self.total += 1
         self.wins += won
         self.wait_sum += seconds
-        self.entries.append({"text": petition, "won": won})
-        # Keep a bounded in-memory history; nothing is written to disk.
-        self.entries = self.entries[-10:]
+        self.remember(petition, won)
         if not won:
             self.harshest = rationale
 
@@ -104,24 +114,28 @@ def main():
     citizen = ui.ask_citizen()
 
     while True:
+        ui.show_step(1)
         petition = ui.ask_petition(stats.entries)
+        ui.show_step(2)
         ui.show_started(args.depot)
         try:
             # A fresh socket per round avoids stale offers without a drain loop.
             with open_offer_socket() as udp:
-                with ui.Spinner("Waiting for Depot offers - Waiting for everyone to fill out the survey..."):
+                with ui.Spinner("Listening for Depot offers (still faster than our survey)..."):
                     ip, port, name = find_depot(udp, args.depot)
             ui.show_offer(name, ip)
+            ui.show_step(3)
             started = time.monotonic()
             result, rival, rationale = request_verdict(ip, port, citizen, petition, show_progress=True)
         except (OSError, protocol.ProtocolError, protocol.ConnectionClosedError) as err:
-            stats.errors += 1
+            stats.record_failure(petition)
             ui.show_error(err)
             ui.show_statistics(stats)
             continue
 
-        stats.record(result, petition, rationale, time.monotonic() - started)
-        ui.show_verdict(result, rival, rationale)
+        seconds = time.monotonic() - started
+        stats.record(result, petition, rationale, seconds)
+        ui.show_verdict(result, rival, rationale, seconds)
         ui.show_statistics(stats)
 
 
@@ -129,4 +143,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError):
-        print("\nTerminal stopped. WhatsApp and email are officially closed. Complaints will be accepted later.")
+        print("\nTerminal stopped. WhatsApp and email are officially closed. Petitions will be accepted later.")

@@ -22,7 +22,7 @@ The Depot announces its TCP service once per second. Terminals discover an offer
 - **Wire protocol:** network-byte-order packet headers, magic-cookie validation, bounded message lengths, UTF-8 field handling, exact TCP reads.
 - **Concurrency:** one thread per connected Terminal, synchronized pairing, separate UDP broadcaster and a configurable cap on simultaneous HTTP adjudications (four by default).
 - **Resilience:** timeouts, malformed packet rejection, safe socket cleanup, HTTP error-body/status/header inspection, bounded retries for service unavailability and rate limits, and unavailable verdicts (`0xF`).
-- **Terminal UI:** panels, colors, a waiting spinner, session statistics, and short in-memory petition history. UI code is separate from networking.
+- **Terminal UI:** a WhatsApp-style group chat whose admin is the Overseer: chat bubbles, an animated eye while waiting, a verdict in giant letters, a three-step progress line, session statistics, and a short in-memory petition history that also keeps petitions from failed rounds. The Depot prints a statistics dashboard after every pair. UI code is separate from networking.
 - **Testing:** standard-library unit and loopback integration tests; a local mock HTTP service.
 
 ## Repository structure
@@ -33,6 +33,7 @@ submission/
   terminal.py        UDP discovery and TCP client
   protocol.py        Shared packet encoding, decoding and validation
   ui.py              User interface, no network access
+  UI_OLD.py          Previous interface design, not used by the program
   best-petition.txt  Course demonstration input
   worst-petition.txt Fallback petition
   README.md          Standalone submission run instructions
