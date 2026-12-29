@@ -75,21 +75,22 @@ class UITest(unittest.TestCase):
             self.assertEqual(len({ui.display_width(row) for row in plain}), 1)
             self.assertLess(ui.display_width(plain[0]), 80)
 
-    def test_giant_letters_share_one_height_and_clean_rows(self):
-        for letter, rows in ui.GLYPHS.items():
-            self.assertEqual(len(rows), 5, letter)
-            self.assertEqual(len({len(row) for row in rows}), 1, letter)
+    def test_verdict_title_is_bold_and_colored(self):
+        with patch("sys.stdout.isatty", return_value=True, create=True):
+            box = ui.bubble("The Overseer", "text", title="RATION GRANTED", color=ui.GREEN)
+        self.assertIn(ui.BOLD + ui.GREEN + "RATION GRANTED", box)
+
+    def test_waiting_screen_fits_the_smallest_animated_window(self):
+        with patch("sys.stdout.isatty", return_value=True, create=True):
+            message = ui.overseer_message(99, typing=True).split("\n")
+            chat = ui.wait_poll(99).split("\n")
+        self.assertLess(2 + len(message) + len(chat), ui.FANCY_HEIGHT)
 
     def test_sent_petition_appears_in_the_chat(self):
         with patch("sys.stdout", new_callable=io.StringIO) as out:
             ui.show_sent("Ada", "I am hungry\x1b[31m")
         self.assertIn("Ada: I am hungry", out.getvalue())
         self.assertNotIn("\x1b", out.getvalue())
-
-    def test_giant_words_fit_the_window(self):
-        for word in ("THE VAAD", "GRANTED", "DENIED", "NO REPLY", "DEPOT"):
-            for row in ui.big_text(word):
-                self.assertLess(len(row), ui.FANCY_WIDTH)
 
     def test_bar_handles_zero_total_and_overflow(self):
         self.assertNotIn("█", ui.usage_bar(0, 0))

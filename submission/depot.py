@@ -454,7 +454,6 @@ class Depot:
         self.server_socket.close()
 
     def run(self):
-        ui.prepare_output()
         print(ui.depot_banner(self.name), flush=True)
         print(f"Depot started, listening on IP address {get_local_ip(self.overseer_url)} "
               f"(TCP port {self.tcp_port}; {self.workers} adjudication slots)", flush=True)
@@ -499,6 +498,7 @@ def main():
     if not args.name.strip():
         parser.error("--name must not be empty")
 
+    ui.prepare_output()
     if not check_health(args.overseer):
         log("warning: the Overseer did not answer /health; starting anyway")
     try:
