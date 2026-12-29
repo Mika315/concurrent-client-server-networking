@@ -1,8 +1,8 @@
 """Everything the user sees. This file does not use the network.
 
 The design is the WhatsApp group of the Vaad, and the Overseer is its admin:
-messages are chat bubbles, the eye of the Overseer watches while we wait, and
-the verdict arrives in giant letters. In a small window there is no animation,
+messages are chat bubbles, statistics are group polls, the eye of the Overseer
+watches while we wait, and the verdict arrives in giant letters. In a small window there is no animation,
 and when the output is not a terminal, plain text is printed.
 The previous design is kept in UI_OLD.py.
 """
@@ -24,20 +24,21 @@ from protocol import (RESULT_DENIED as DENIED, RESULT_GRANTED as GRANTED,
 FRAME_DELAY = 0.12
 REVEAL_FRAMES = 16
 CONFETTI_FRAMES = 14
-CONFETTI_CHANCE = 0.12
+CONFETTI_CHANCE = 0.15
 DRAMATIC_PAUSE = 1.5
 TYPE_DELAY = 0.05
 JOKE_FRAMES = 40
 BAR_WIDTH = 30
 TRACK_LENGTH = 14
 MAX_BUBBLE_WIDTH = 60
+POLL_WIDTH = 48
+VOTE_FRAMES = 7
 MAX_TYPED_LENGTH = 600
 TYPING_STEPS = 80
 PREVIEW_LENGTH = 60
-MIN_CARD_WIDTH = 56
 MAX_TEXT_WIDTH = 90
-FANCY_WIDTH = 64
-FANCY_HEIGHT = 22
+FANCY_WIDTH = 72
+FANCY_HEIGHT = 24
 
 # ---------- Colors and screen control ----------
 
@@ -55,9 +56,16 @@ CLEAR_SCREEN = "\033[2J\033[H"
 HIDE_CURSOR = "\033[?25l"
 SHOW_CURSOR = "\033[?25h"
 
-MY_BUBBLE = "\033[97;48;5;23m"
-OTHER_BUBBLE = "\033[97;48;5;237m"
-HEADER_BAR = "\033[1;97;48;5;29m"
+WHITE = "\033[97m"
+GREY = "\033[38;5;247m"
+TICK_BLUE = "\033[38;5;75m"
+POLL_GREEN = "\033[38;5;41m"
+POLL_EMPTY = "\033[38;5;240m"
+MY_BUBBLE = "\033[48;5;23m"
+OTHER_BUBBLE = "\033[48;5;236m"
+HEADER_BAR = "\033[48;5;29m"
+CHIP = "\033[38;5;250;48;5;236m"
+AVATAR = "\033[7m"
 
 NEON = (159, 122, 85, 48, 35)
 FIRE = (226, 220, 214, 202, 196)
@@ -68,20 +76,20 @@ CONFETTI_COLORS = (RED, YELLOW, GREEN, CYAN, MAGENTA)
 # ---------- Art ----------
 
 GLYPHS = {
-    "A": (" ███ ", "█   █", "█████", "█   █", "█   █"),
-    "D": ("████ ", "█   █", "█   █", "█   █", "████ "),
-    "E": ("█████", "█    ", "████ ", "█    ", "█████"),
-    "G": (" ████", "█    ", "█  ██", "█   █", " ████"),
-    "H": ("█   █", "█   █", "█████", "█   █", "█   █"),
-    "I": ("███", " █ ", " █ ", " █ ", "███"),
-    "L": ("█    ", "█    ", "█    ", "█    ", "█████"),
-    "N": ("█   █", "██  █", "█ █ █", "█  ██", "█   █"),
-    "O": (" ███ ", "█   █", "█   █", "█   █", " ███ "),
-    "P": ("████ ", "█   █", "████ ", "█    ", "█    "),
-    "R": ("████ ", "█   █", "████ ", "█  █ ", "█   █"),
-    "T": ("█████", "  █  ", "  █  ", "  █  ", "  █  "),
-    "V": ("█   █", "█   █", "█   █", " █ █ ", "  █  "),
-    "Y": ("█   █", " █ █ ", "  █  ", "  █  ", "  █  "),
+    "A": (" █████ ", "██   ██", "███████", "██   ██", "██   ██"),
+    "D": ("██████ ", "██   ██", "██   ██", "██   ██", "██████ "),
+    "E": ("███████", "██     ", "█████  ", "██     ", "███████"),
+    "G": (" ██████", "██     ", "██  ███", "██   ██", " ██████"),
+    "H": ("██   ██", "██   ██", "███████", "██   ██", "██   ██"),
+    "I": ("██████", "  ██  ", "  ██  ", "  ██  ", "██████"),
+    "L": ("██     ", "██     ", "██     ", "██     ", "███████"),
+    "N": ("██   ██", "███  ██", "██ █ ██", "██  ███", "██   ██"),
+    "O": (" █████ ", "██   ██", "██   ██", "██   ██", " █████ "),
+    "P": ("██████ ", "██   ██", "██████ ", "██     ", "██     "),
+    "R": ("██████ ", "██   ██", "██████ ", "██   ██", "██   ██"),
+    "T": ("██████", "  ██  ", "  ██  ", "  ██  ", "  ██  "),
+    "V": ("██   ██", "██   ██", "██   ██", " ██ ██ ", "  ███  "),
+    "Y": ("██  ██", "██  ██", " ████ ", "  ██  ", "  ██  "),
     " ": ("  ", "  ", "  ", "  ", "  "),
 }
 NOISE = "█▓▒░#%&@$"
@@ -94,8 +102,20 @@ BLINK_EVERY = 25
 STEPS = ("Write a petition", "Find a Depot", "Wait for the verdict")
 GROUP_NAME = "RATION TERMINAL - THE VAAD"
 GROUP_MEMBERS = "You, Depot, your rival, The Overseer (admin)"
-VAAD = "The Vaad"
+CHAIR = "Vaad Chair"
+SECRETARY = "Vaad Secretary"
+TREASURER = "Vaad Treasurer"
 OVERSEER = "The Overseer"
+NAME_COLORS = {
+    CHAIR: "\033[38;5;211m",
+    SECRETARY: "\033[38;5;179m",
+    TREASURER: "\033[38;5;141m",
+    OVERSEER: "\033[38;5;209m",
+}
+HUNGER_QUESTION = "How hungry are you right now?"
+HUNGER_VOTES = (("Hungry", 12), ("Very hungry", 31), ("I ate the last survey", 3))
+WAIT_QUESTION = "Who deserves tonight's ration? (The Overseer never reads surveys)"
+WAIT_OPTIONS = ("Me", "Also me", "My rival")
 SLOGANS = (
     "Welcome! We are the Vaad. Tell us why you deserve a ration, and naturally, we'll send out a survey.",
     "We promise this is our last email. Probably.",
@@ -175,30 +195,13 @@ def display_width(text):
 
 def big_text(word):
     """Build a word from giant letters. Returns five rows of text."""
-    return ["  " + " ".join(GLYPHS[letter][row] for letter in word) for row in range(5)]
+    return ["  " + "  ".join(GLYPHS[letter][row] for letter in word) for row in range(5)]
 
 
 def usage_bar(part, whole):
     """Return a bar such as [███░░░] that shows part out of whole."""
     filled = min(BAR_WIDTH, int(BAR_WIDTH * part / whole)) if whole else 0
     return "[" + "█" * filled + "░" * (BAR_WIDTH - filled) + "]"
-
-
-def card(title, lines, color=CYAN):
-    """Return a rounded box with the title inside its top border."""
-    limit = max(10, min(MAX_TEXT_WIDTH, screen_width() - 5))
-    title = textwrap.shorten(title, limit - 2, placeholder="...")
-    lines = [part for line in lines for part in textwrap.wrap(line, limit) or [""]]
-    widths = [display_width(line) for line in lines]
-    width = max([min(MIN_CARD_WIDTH, limit), display_width(title) + 2] + widths)
-
-    top = "╭─ " + title + " " + "─" * (width - display_width(title) - 1) + "╮"
-    side = colored("│", color)
-    rows = [colored(top, BOLD + color)]
-    for line in lines:
-        rows.append(f"{side} {line}{' ' * (width - display_width(line))} {side}")
-    rows.append(colored("╰" + "─" * (width + 2) + "╯", color))
-    return "\n".join(rows)
 
 
 # ---------- Chat ----------
@@ -208,37 +211,98 @@ def chat_width():
     return min(MAX_TEXT_WIDTH, screen_width() - 1)
 
 
-def chat_header():
-    """Return the green bar at the top of the group."""
+def chat_header(name=GROUP_NAME, members=GROUP_MEMBERS):
+    """Return the two header rows: the group name, and its members below."""
     if not sys.stdout.isatty():
-        return GROUP_NAME
-    line = f" (O) {GROUP_NAME}  |  {GROUP_MEMBERS}"[:chat_width()]
-    return colored(line.ljust(chat_width()), HEADER_BAR)
+        return name
+    first = f" (O)  {name}"[:chat_width()].ljust(chat_width())
+    second = f"      {members}"[:chat_width()].ljust(chat_width())
+    return colored(first, HEADER_BAR + BOLD + WHITE) + "\n" + colored(second, HEADER_BAR + WHITE)
 
 
-def notice(text, color=DIM):
-    """Return a centered line, like the system messages of a chat group."""
+def notice(text, color=CHIP):
+    """Return a centered line, like the date and system messages of a group."""
     if not sys.stdout.isatty():
         return text
+    text = f" {text} "
     return " " * max(0, (chat_width() - display_width(text)) // 2) + colored(text, color)
+
+
+def wrap_text(text, limit):
+    """Split a text into rows, and keep its own line breaks."""
+    return [row for line in text.split("\n") for row in textwrap.wrap(line, limit) or [""]]
+
+
+def time_stamp(mine):
+    """Return the parts of the message time, with two blue ticks if it is mine."""
+    parts = [(time.strftime("%H:%M"), GREY)]
+    return parts + [(" ✓✓", TICK_BLUE)] if mine else parts
+
+
+def parts_width(parts):
+    """Count the screen columns of (text, color) parts."""
+    return sum(display_width(text) for text, _ in parts)
+
+
+def chat_box(sender, lines, mine):
+    """Draw a filled box. Every line is a pair: its left parts and its right parts."""
+    background = MY_BUBBLE if mine else OTHER_BUBBLE
+    width = max(parts_width(left) + parts_width(right) for left, right in lines)
+    rows = []
+    for number, (left, right) in enumerate(lines):
+        gap = " " * (width - parts_width(left) - parts_width(right))
+        parts = [(" ", "")] + left + [(gap, "")] + right + [(" ", "")]
+        row = "".join(colored(text, background + color) for text, color in parts)
+        if mine:
+            margin = " " * max(0, chat_width() - width - 2)
+        elif number == 0:
+            margin = colored(f" {sender.split()[-1][0]} ", AVATAR + BOLD + NAME_COLORS.get(sender, CYAN)) + " "
+        else:
+            margin = " " * 4
+        rows.append(margin + row)
+    return "\n".join(rows)
 
 
 def bubble(sender, text, mine=False):
     """Return a chat bubble: mine on the right, the others on the left."""
     if not sys.stdout.isatty():
         return f"{sender}: {text}"
-    limit = max(10, min(MAX_BUBBLE_WIDTH, screen_width() - 6))
-    lines = [sender] + textwrap.wrap(text, limit)
-    width = max(display_width(line) for line in lines)
-    lines.append((time.strftime("%H:%M") + (" ✓✓" if mine else "")).rjust(width))
+    limit = max(10, min(MAX_BUBBLE_WIDTH, screen_width() - 10))
+    lines = [] if mine else [([(sender, BOLD + NAME_COLORS.get(sender, CYAN))], [])]
+    lines += [([(row, WHITE)], []) for row in wrap_text(text, limit)]
 
-    rows = []
-    for number, line in enumerate(lines):
-        line = f" {line}{' ' * (width - display_width(line))} "
-        color = MY_BUBBLE if mine else OTHER_BUBBLE
-        indent = max(0, chat_width() - display_width(line)) if mine else 1
-        rows.append(" " * indent + colored(line, color + BOLD if number == 0 else color))
-    return "\n".join(rows)
+    stamp = [("  ", "")] + time_stamp(mine)
+    last = lines[-1][0]
+    if parts_width(last) + parts_width(stamp) <= limit:
+        lines[-1] = (last, stamp)
+    else:
+        lines.append(([], stamp))
+    return chat_box(sender, lines, mine)
+
+
+def poll(sender, question, options, notes=(), mine=False):
+    """Return a group poll. options holds pairs of (text, number of votes)."""
+    if not sys.stdout.isatty():
+        votes = [f"  {text}: {count}" for text, count in options]
+        return "\n".join([f"{sender}: {question}"] + votes + list(notes))
+
+    width = max(20, min(POLL_WIDTH, screen_width() - 10))
+    most = max(count for _, count in options)
+    lines = [] if mine else [([(sender, BOLD + NAME_COLORS.get(sender, CYAN))], [])]
+    lines += [([(row, BOLD + WHITE)], []) for row in wrap_text(question, width)]
+    lines.append(([("✓ Select one or more", GREY)], []))
+    for text, count in options:
+        filled = (width - 2) * count // most if most else 0
+        lines.append(([("○ " + text, WHITE)], [(str(count), WHITE)]))
+        lines.append(([("  ", ""), ("━" * filled, POLL_GREEN),
+                       ("━" * (width - 2 - filled), POLL_EMPTY)], []))
+    lines.append(([], time_stamp(mine)))
+    lines.append(([("─" * width, POLL_EMPTY)], []))
+    for note in notes:
+        lines += [([(row, WHITE)], []) for row in wrap_text(note, width)]
+    if not notes:
+        lines.append(([("View votes".center(width), BOLD + POLL_GREEN)], []))
+    return chat_box(sender, lines, mine)
 
 
 def type_bubble(sender, text):
@@ -270,6 +334,7 @@ class Canvas:
 
     def draw(self, rows):
         """Move back up over the previous frame and print the next one."""
+        rows = rows + [""] * (self.height - len(rows))
         back = f"\033[{self.height}A" if self.height else ""
         frame = "".join("\r" + CLEAR_LINE + row + "\n" for row in rows)
         print(back + frame, end="", flush=True)
@@ -308,6 +373,12 @@ def route_line(tick):
     return colored(f"  YOU {track[:TRACK_LENGTH]} DEPOT {track[TRACK_LENGTH:]} OVERSEER", CYAN)
 
 
+def wait_poll(tick):
+    """Return our own poll. It gets more votes as the time passes."""
+    votes = (tick // VOTE_FRAMES, tick // (2 * VOTE_FRAMES), 0)
+    return poll("You", WAIT_QUESTION, list(zip(WAIT_OPTIONS, votes)), mine=True)
+
+
 class Spinner:
     """Show the watching Overseer and the chat until the 'with' block ends."""
 
@@ -329,10 +400,11 @@ class Spinner:
                 if self.waiting_for_verdict:
                     rows.append(route_line(tick))
                     rows.append(colored("  The Overseer is typing" + "." * (tick // 3 % 4), GREEN))
+                    chat = wait_poll(tick)
                 else:
                     rows.append(colored("  The Overseer is online", GREEN))
-                joke = WAIT_JOKES[tick // JOKE_FRAMES % len(WAIT_JOKES)]
-                rows += [colored(status, BOLD)] + bubble(VAAD, joke).split("\n")
+                    chat = bubble(SECRETARY, WAIT_JOKES[tick // JOKE_FRAMES % len(WAIT_JOKES)])
+                rows += [colored(status, BOLD)] + chat.split("\n")
                 canvas.draw(rows)
                 tick += 1
                 if self.stop.wait(FRAME_DELAY):
@@ -368,23 +440,19 @@ def reveal(word, palette):
             time.sleep(FRAME_DELAY / 2)
 
 
-def add_confetti(row):
-    """Put random colored confetti in the empty places of a row."""
-    result = ""
-    for char in row:
-        if char == " " and random.random() < CONFETTI_CHANCE:
-            result += colored(random.choice(CONFETTI), random.choice(CONFETTI_COLORS))
-        else:
-            result += colored(char, GREEN)
-    return result
+def confetti(length):
+    """Return a row of random colored confetti."""
+    return "".join(colored(random.choice(CONFETTI), random.choice(CONFETTI_COLORS))
+                   if random.random() < CONFETTI_CHANCE else " " for _ in range(length))
 
 
-def celebrate(word):
-    """Throw confetti around giant letters."""
-    rows = [" " * FANCY_WIDTH] + big_text(word) + [" " * FANCY_WIDTH]
+def celebrate(word, palette):
+    """Throw confetti above and below giant letters, never on top of them."""
+    letters = gradient(big_text(word), palette)
     with Canvas() as canvas:
         for _ in range(CONFETTI_FRAMES):
-            canvas.draw([add_confetti(row.ljust(FANCY_WIDTH - 1)[:FANCY_WIDTH - 1]) for row in rows])
+            canvas.draw([confetti(FANCY_WIDTH - 1) for _ in range(2)] + [""] + letters
+                        + [""] + [confetti(FANCY_WIDTH - 1) for _ in range(2)])
             time.sleep(FRAME_DELAY)
 
 
@@ -464,11 +532,11 @@ def show_welcome():
         reveal("THE VAAD", NEON)
         print()
     print(chat_header())
+    print(notice(time.strftime("%m/%d/%Y")))
     print(notice("The Overseer added you to the group"))
-    print(bubble(VAAD, SLOGANS[0]))
-    print()
-    print(bubble(VAAD, random.choice(SLOGANS[1:])))
-    print()
+    print(bubble(CHAIR, SLOGANS[0]) + "\n")
+    print(poll(CHAIR, HUNGER_QUESTION, HUNGER_VOTES) + "\n")
+    print(bubble(SECRETARY, random.choice(SLOGANS[1:])) + "\n")
 
 
 def show_step(current):
@@ -533,33 +601,33 @@ def show_verdict(result, rival, rationale, seconds):
             print("\n" + notice("The Overseer has decided... Check your inbox!", YELLOW) + "\n")
             time.sleep(DRAMATIC_PAUSE)
         if result == GRANTED:
-            celebrate(word)
+            celebrate(word, palette)
         else:
             print()
             reveal(word, palette)
         print()
 
     print(notice(event, color))
-    print(card(title, [f"Rival: {clean_text(rival)}", f"Waited: {seconds:.1f}s"], color))
-    print(bubble(VAAD, line))
-    print()
     sender = OVERSEER if result in (GRANTED, DENIED) else "Depot"
-    type_bubble(sender, f"Rationale: {clean_text(rationale)}")
-    print()
+    type_bubble(sender, f"{title}\nRival: {clean_text(rival)}\nWaited: {seconds:.1f}s\n"
+                        f"Rationale: {clean_text(rationale)}")
+    print("\n" + bubble(SECRETARY, line) + "\n")
 
 
 def show_statistics(stats):
-    """Print the statistics of this session."""
-    lines = [
+    """Print the statistics of this session as a group poll."""
+    votes = (("Ration won", stats.wins), ("Ration lost", stats.total - stats.wins),
+             ("Nobody replied", stats.errors))
+    notes = [
         f"Rations won: {stats.wins} of {stats.total}",
-        f"Win rate: {usage_bar(stats.wins, stats.total)} {stats.win_rate:.1f}%",
+        f"Win rate: {stats.win_rate:.1f}%",
         f"Average wait for a verdict: {stats.average_wait:.1f}s",
         f"Errors: {stats.errors}",
         f"Rank: {stats.rank}",
     ]
     if stats.harshest:
-        lines.append(f"Harshest rationale: {shorten(stats.harshest)}")
-    print(card("Vaad Productivity Report - Yes, We Actually Work.", lines, YELLOW))
+        notes.append(f"Harshest rationale: {shorten(stats.harshest)}")
+    print(poll(TREASURER, "Vaad Productivity Report - Yes, We Actually Work.", votes, notes))
     print()
 
 
@@ -568,19 +636,18 @@ def show_statistics(stats):
 def depot_banner(name):
     """Return the opening screen of the Depot."""
     logo = "\n".join(gradient(big_text("DEPOT"), NEON)) + "\n\n" if is_fancy() else ""
-    return logo + card(f"DEPOT: {clean_text(name)}",
-                       ["Rationing food, one unnecessary survey at a time."])
+    return logo + chat_header(f"DEPOT: {clean_text(name)}",
+                              "Rationing food, one unnecessary survey at a time.")
 
 
 def depot_dashboard(values):
-    """Return the Depot statistics as a card."""
-    attempts = values["judged"] + values["errors"]
-    return card("Vaad Management Report - We Deserve Academic Credits.", [
+    """Return the Depot statistics as a group poll."""
+    votes = (("Judged by the Overseer", values["judged"]), ("Left on read", values["errors"]))
+    return poll(TREASURER, "Vaad Management Report - We Deserve Academic Credits.", votes, [
         f"Petitions received:       {values['received']}",
         f"Pairs judged:             {values['judged']}",
         f"Fake rivals used:         {values['fakes']}",
         f"Overseer errors survived: {values['errors']}",
-        f"Overseer success rate:    {usage_bar(values['judged'], attempts)}",
         f"Slowest verdict tonight:  {values['slowest']:.1f}s",
         f"Uptime:                   {values['uptime'] / 60:.1f} min",
-    ], YELLOW)
+    ])
