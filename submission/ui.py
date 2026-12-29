@@ -11,10 +11,14 @@ import random
 import re
 import shutil
 import sys
-import textwrap
 import threading
 import time
 import unicodedata
+
+try:
+    import termios
+except ImportError:   # Windows has no termios module
+    termios = None
 
 from protocol import (RESULT_DENIED as DENIED, RESULT_GRANTED as GRANTED,
                       MAX_PETITION_BYTES as MAX_PETITION, NAME_FIELD_SIZE as NAME_SIZE)
@@ -88,7 +92,7 @@ NAME_COLORS = {
 }
 HUNGER_QUESTION = "How hungry are you right now?"
 HUNGER_VOTES = (("Hungry", 12), ("Very hungry", 31), ("I ate the last survey", 3))
-WAIT_QUESTION = "Who deserves tonight's ration? (The Overseer never reads surveys)"
+WAIT_QUESTION = "Who deserves the ration? (Overseer never looks)"
 WAIT_OPTIONS = ("Me", "Also me", "My rival")
 SLOGANS = (
     "Welcome! We are the Vaad. Tell us why you deserve a ration, and naturally, we'll send out a survey.",
@@ -162,7 +166,7 @@ def display_width(text):
     """Count screen columns: wide characters take two, accents take none."""
     width = 0
     for char in text:
-        if not unicodedata.combining(char):
+        if unicodedata.category(char) not in ("Mn", "Me"):
             width += 2 if unicodedata.east_asian_width(char) in "WF" else 1
     return width
 
@@ -191,16 +195,35 @@ def chat_header(name=GROUP_NAME, members=GROUP_MEMBERS):
 
 
 def notice(text, color=GREY):
-    """Return a centered line, like the date and system messages of a group."""
+    """Return centered text, like the date and system messages of a group."""
     if not sys.stdout.isatty():
         return text
-    text = f" {text} "
-    return " " * max(0, (chat_width() - display_width(text)) // 2) + colored(text, WHITE_BACKGROUND + color)
+    rows = []
+    for row in wrap_text(text, max(10, chat_width() - 2)):
+        margin = " " * max(0, (chat_width() - display_width(row) - 2) // 2)
+        rows.append(margin + colored(f" {row} ", WHITE_BACKGROUND + color))
+    return "\n".join(rows)
 
 
 def wrap_text(text, limit):
-    """Split a text into rows, and keep its own line breaks."""
-    return [row for line in text.split("\n") for row in textwrap.wrap(line, limit) or [""]]
+    """Split a text into rows of at most limit screen columns.
+
+    textwrap counts characters, but an emoji takes two columns, so its rows
+    could be wider than the window and run over each other.
+    """
+    rows = []
+    for line in text.split("\n"):
+        while display_width(line) > limit:
+            end = len(line)
+            while display_width(line[:end]) > limit:
+                end -= 1
+            space = line.rfind(" ", 1, end + 1)
+            if space > 0:
+                end = space
+            rows.append(line[:end].rstrip())
+            line = line[end:].lstrip()
+        rows.append(line)
+    return rows
 
 
 def time_stamp(mine):
@@ -283,7 +306,7 @@ def poll(sender, question, options, notes=(), mine=False):
 
 def type_bubble(sender, text, title, color):
     """Show a bubble that is typed slowly. Very long texts appear at once."""
-    if not is_fancy() or len(text) > MAX_TYPED_LENGTH:
+    if not is_fancy() or display_width(text) > MAX_TYPED_LENGTH:
         print(bubble(sender, text, title=title, color=color))
         return
     step = max(1, len(text) // TYPING_STEPS)
@@ -296,20 +319,37 @@ def type_bubble(sender, text, title, color):
 # ---------- Animation ----------
 
 class Canvas:
-    """Redraw a few lines in the same place, with the cursor hidden."""
+    """Redraw a few lines in the same place, with the cursor hidden.
+
+    Keys that are pressed during the animation are not shown and not kept,
+    because they would move the cursor and mix with the drawing.
+    """
 
     def __init__(self):
         self.height = 0
+        self.size = shutil.get_terminal_size()
+        self.keyboard = None
 
     def __enter__(self):
+        if termios and sys.stdin.isatty():
+            self.keyboard = termios.tcgetattr(sys.stdin)
+            silent = termios.tcgetattr(sys.stdin)
+            silent[3] &= ~termios.ECHO
+            termios.tcsetattr(sys.stdin, termios.TCSANOW, silent)
         print(HIDE_CURSOR, end="", flush=True)
         return self
 
     def __exit__(self, *_):
         print(SHOW_CURSOR, end="", flush=True)
+        if self.keyboard:
+            termios.tcsetattr(sys.stdin, termios.TCSAFLUSH, self.keyboard)
 
     def draw(self, rows):
         """Move back up over the previous frame and print the next one."""
+        if shutil.get_terminal_size() != self.size:
+            self.size = shutil.get_terminal_size()
+            self.height = 0
+            print(CLEAR_SCREEN + chat_header(), flush=True)
         rows = rows + [""] * (self.height - len(rows))
         back = f"\033[{self.height}A" if self.height else ""
         frame = "".join("\r" + CLEAR_LINE + row + "\n" for row in rows)
@@ -386,7 +426,9 @@ class Spinner:
                 else:
                     chat = bubble(SECRETARY, WAIT_JOKES[tick // JOKE_FRAMES % len(WAIT_JOKES)])
                 rows = [""] + overseer_message(tick, self.waiting_for_verdict).split("\n")
-                rows += [colored(status, BOLD)] + chat.split("\n")
+                rows += [colored(status, BOLD), ""] + chat.split("\n")
+                if not is_fancy():
+                    rows = [colored(status, BOLD)]
                 canvas.draw(rows)
                 tick += 1
                 if self.stop.wait(FRAME_DELAY):
@@ -397,7 +439,7 @@ class Spinner:
         if is_fancy():
             self.thread.start()
         else:
-            print(self.message)
+            print(notice(self.message))
         return self
 
     def __exit__(self, *_):
@@ -491,6 +533,7 @@ def show_step(current):
     if current == 2 and is_fancy():
         print(CLEAR_SCREEN + chat_header())
 
+    fits = display_width("● " + " ── ● ".join(STEPS)) < screen_width()
     parts = []
     for number, name in enumerate(STEPS, 1):
         if number < current:
@@ -499,7 +542,7 @@ def show_step(current):
             parts.append(colored(f"◉ {name}", BOLD + CYAN))
         else:
             parts.append(colored(f"○ {name}", GREY))
-    print("\n" + " ── ".join(parts))
+    print("\n" + (" ── " if fits else "\n").join(parts))
 
 
 def show_started(preferred_name):
@@ -522,9 +565,9 @@ def show_sent(citizen, petition):
 
 def show_error(error):
     """Print a communication failure."""
-    print(colored(f"Communication failed: {clean_text(str(error))}", RED))
-    print(colored("Nobody answered, as usual. Your petition is saved: "
-                  "type # and its number to resend it.", RED))
+    print(notice(f"Communication failed: {clean_text(str(error))}", RED))
+    print(notice("Nobody answered, as usual. Your petition is saved: "
+                 "type # and its number to resend it.", RED))
 
 
 def show_verdict(result, rival, rationale, seconds):

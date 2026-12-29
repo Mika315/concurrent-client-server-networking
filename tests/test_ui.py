@@ -75,6 +75,12 @@ class UITest(unittest.TestCase):
             self.assertEqual(len({ui.display_width(row) for row in plain}), 1)
             self.assertLess(ui.display_width(plain[0]), 80)
 
+    def test_wrapped_rows_never_pass_the_limit(self):
+        for text in ("word " * 50, "🍕😀" * 60, "配給を " * 40, "x" * 300, " lead 🍕", ""):
+            rows = ui.wrap_text(text, 11)
+            self.assertLessEqual(max(ui.display_width(row) for row in rows), 11)
+            self.assertEqual("".join(rows).replace(" ", ""), text.replace(" ", ""))
+
     def test_verdict_title_is_bold_and_colored(self):
         with patch("sys.stdout.isatty", return_value=True, create=True):
             box = ui.bubble("The Overseer", "text", title="RATION GRANTED", color=ui.GREEN)
