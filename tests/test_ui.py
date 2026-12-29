@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "submission"))
 
+import depot
 import protocol
 import terminal
 import ui
@@ -37,6 +38,32 @@ class UITest(unittest.TestCase):
             ui.show_statistics(stats)
             self.assertIn("Rations won: 1 of 2", out.getvalue())
 
+
+    def test_steps_and_verdict_panel(self):
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            ui.show_step(2)
+            ui.show_verdict(protocol.RESULT_UNAVAILABLE, "Boris", "down", 1.5)
+            text = out.getvalue()
+            self.assertIn("[x] Write a petition  [>] Find a Depot  [ ] Wait", text)
+            self.assertIn("OVERSEER UNAVAILABLE", text)
+            self.assertIn("Waited: 1.5s", text)
+
+    def test_failed_petition_can_be_reused(self):
+        stats = terminal.TerminalStats()
+        stats.record_failure("Please send this again")
+        self.assertEqual((stats.errors, stats.total), (1, 0))
+        with patch("builtins.input", return_value="#1"), \
+                patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(ui.ask_petition(stats.entries), "Please send this again")
+            self.assertIn("FAIL", out.getvalue())
+
+    def test_bar_handles_zero_total_and_overflow(self):
+        self.assertNotIn("█", ui.usage_bar(0, 0))
+        self.assertNotIn("░", ui.usage_bar(5, 3))
+
+    def test_dashboard_accepts_the_depot_snapshot(self):
+        text = ui.depot_dashboard(depot.DepotStats().snapshot())
+        self.assertIn("Pairs judged:             0", text)
 
     def test_required_discovery_message_is_preserved(self):
         with patch("sys.stdout", new_callable=io.StringIO) as out:

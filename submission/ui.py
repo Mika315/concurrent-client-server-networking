@@ -28,8 +28,24 @@ BLUE = "\033[94m"
 GREEN = "\033[92m"
 RED = "\033[91m"
 YELLOW = "\033[93m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
 RESET = "\033[0m"
 CLEAR_LINE = "\033[K"
+
+# The three Terminal states from the assignment, in order.
+STEPS = ("Write a petition", "Find a Depot", "Wait for the verdict")
+
+# The r prefix keeps every backslash as a normal character. A raw string cannot
+# end with a backslash, so two of the rows end with a space.
+OVERSEER_EYE = (
+    r"      ___________",
+    r"   .-'  _______  '-.",
+    r"  /   .'  ___  '.   \ ",
+    r" |   |   ( O )   |   |",
+    r"  \   '._______.'   /",
+    r"   '-.___________.-'",
+)
 
 SLOGANS = (
     "Welcome! We are the Vaad. We received your complaint, so naturally, we'll send out a survey.",
@@ -107,7 +123,15 @@ def panel(title, lines, color=BLUE):
     rows = ["╔" + border + "╗", row(title), "╠" + border + "╣"]
     rows += [row(line) for line in lines]
     rows.append("╚" + border + "╝")
-    return "\n".join(colored(line, color) for line in rows)
+    rows = [colored(line, color) for line in rows]
+    rows[1] = colored(rows[1], BOLD)   # rows[1] is the title
+    return "\n".join(rows)
+
+
+def usage_bar(part, whole):
+    """Return a bar such as [███░░░] that shows part out of whole."""
+    filled = min(BAR_WIDTH, int(BAR_WIDTH * part / whole)) if whole else 0
+    return "[" + "█" * filled + "░" * (BAR_WIDTH - filled) + "]"
 
 
 def typewriter(text):
@@ -137,8 +161,9 @@ class Spinner:
         started = time.monotonic()
         for frame in itertools.cycle("|/-\\"):
             seconds = int(time.monotonic() - started)
-            line = f"{frame} {self.message} {seconds}s"
-            # A line wider than the window would wrap and leave copies behind.
+            # A line wider than the window would wrap and leave copies behind,
+            # so it is cut. The time comes first, so it always stays visible.
+            line = f"{frame} {seconds}s {self.message}"
             line = line[:max(1, screen_width() - 1)]
             print("\r" + CLEAR_LINE + colored(line, BLUE), end="", flush=True)
             # wait() sleeps between frames, so this is not busy-waiting.
@@ -184,9 +209,7 @@ def ask_citizen():
 
 def size_bar(length):
     """Show how much of the petition limit is used."""
-    filled = min(BAR_WIDTH, BAR_WIDTH * length // MAX_PETITION)
-    bar = "█" * filled + "░" * (BAR_WIDTH - filled)
-    return f"[{bar}] {length}/{MAX_PETITION} bytes"
+    return f"{usage_bar(length, MAX_PETITION)} {length}/{MAX_PETITION} bytes"
 
 
 def ask_petition(entries):
@@ -195,7 +218,12 @@ def ask_petition(entries):
     if options:
         print("\nPrevious petitions (winners first):")
         for number, entry in enumerate(options, 1):
-            mark = colored("WON ", GREEN) if entry["won"] else colored("LOST", RED)
+            if entry["won"] is None:   # the round failed, nobody decided
+                mark = colored("FAIL", YELLOW)
+            elif entry["won"]:
+                mark = colored("WON ", GREEN)
+            else:
+                mark = colored("LOST", RED)
             print(f"  #{number} {mark} {shorten(entry['text'])}")
         print("Write a new petition, or type # and a number to reuse one.")
 
@@ -224,16 +252,24 @@ def ask_petition(entries):
             print("The petition cannot be empty.")
 
 
-def ask_depot():
-    """Ask which Depot to use."""
-    return read_text("Preferred Depot name (Enter for any): ")
-
-
 # ---------- Terminal output ----------
 
 def show_welcome():
     """Print the opening screen."""
     print(panel("RATION TERMINAL - THE VAAD", [SLOGANS[0], random.choice(SLOGANS[1:])]))
+
+
+def show_step(current):
+    """Show the three states: finished in green, current in bold, next ones dim."""
+    parts = []
+    for number, name in enumerate(STEPS, 1):
+        if number < current:
+            parts.append(colored(f"[x] {name}", GREEN))
+        elif number == current:
+            parts.append(colored(f"[>] {name}", BOLD))
+        else:
+            parts.append(colored(f"[ ] {name}", DIM))
+    print("\n" + "  ".join(parts))
 
 
 def show_started(preferred_name):
@@ -254,9 +290,13 @@ def show_error(error):
     print(colored("We're exhausted from all the messages. We'll be back soon.", RED))
 
 
-def show_verdict(result, rival, rationale):
+def show_verdict(result, rival, rationale, seconds):
     """Reveal the decision, and then type the rationale slowly."""
-    if sys.stdout.isatty():
+    # Without a decision (result 0xF) there is nothing to reveal.
+    if sys.stdout.isatty() and result in (GRANTED, DENIED):
+        print()
+        for row in OVERSEER_EYE:
+            print(colored(row, YELLOW))
         print(colored("The Overseer has decided... Check your inbox!", YELLOW))
         time.sleep(DRAMATIC_PAUSE)
 
@@ -267,7 +307,8 @@ def show_verdict(result, rival, rationale):
     else:
         title, line, color = "OVERSEER UNAVAILABLE", random.choice(SILENT_LINES), YELLOW
 
-    print(panel(title, [f"Rival: {clean_text(rival)}", line], color))
+    print(panel(title, [f"Rival: {clean_text(rival)}",
+                        f"Waited: {seconds:.1f}s", line], color))
     typewriter(f"Rationale: {clean_text(rationale)}")
 
 
@@ -275,7 +316,7 @@ def show_statistics(stats):
     """Print the statistics of this session."""
     lines = [
         f"Rations won: {stats.wins} of {stats.total}",
-        f"Win rate: {stats.win_rate:.1f}%",
+        f"Win rate: {usage_bar(stats.wins, stats.total)} {stats.win_rate:.1f}%",
         f"Average wait for a verdict: {stats.average_wait:.1f}s",
         f"Errors: {stats.errors}",
         f"Rank: {stats.rank}",
@@ -298,6 +339,7 @@ def depot_dashboard(values):
     return panel("Vaad Management Report - We Deserve Academic Credits.", [
         f"Petitions received:       {values['received']}",
         f"Pairs judged:             {values['judged']}",
+        f"Fake rivals used:         {values['fakes']}",
         f"Overseer errors survived: {values['errors']}",
         f"Slowest verdict tonight:  {values['slowest']:.1f}s",
         f"Uptime:                   {values['uptime'] / 60:.1f} min",

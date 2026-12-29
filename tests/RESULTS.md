@@ -5,7 +5,7 @@ submission consolidation.
 
 | Check | Result |
 | --- | --- |
-| Unit and integration suite | 41 passed; 17.478 seconds |
+| Unit and integration suite | 45 passed; about 20 seconds |
 | 20 concurrent Terminals | All 20 completed; 10 matching pairs, 4 concurrent HTTP calls; about 4.5 s |
 | Idle CPU sample (3 s) | 0.021% process CPU locally (threshold: 1%) |
 | Protocol compatibility | Independent expected-byte and external-peer emulation tests passed; actual other teams not tested |
