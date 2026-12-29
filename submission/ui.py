@@ -48,17 +48,17 @@ OVERSEER_EYE = (
 )
 
 SLOGANS = (
-    "Welcome! We are the Vaad. We received your complaint, so naturally, we'll send out a survey.",
+    "Welcome! We are the Vaad. Tell us why you deserve a ration, and naturally, we'll send out a survey.",
     "We promise this is our last email. Probably.",
     "Behind every successful Vaad is an unanswered WhatsApp message.",
 )
 WIN_LINES = (
-    "THEY FINALLY REPLIED TO OUR EMAIL!",
-    "Our 17 follow-up emails finally paid off!",
+    "THEY FINALLY REPLIED: YOU EAT TONIGHT!",
+    "Our 17 follow-up emails finally paid off: the ration is yours!",
 )
 LOSS_LINES = (
-    "Your request was rejected. Have you tried contacting another department?",
-    "Your complaint has been forwarded to someone who won't answer.",
+    "No ration tonight. Have you tried contacting another department?",
+    "You go hungry tonight. Your appeal was forwarded to someone who won't answer.",
 )
 SILENT_LINES = (
     "The Overseer hasn't replied. Time for another follow-up email.",
@@ -200,7 +200,7 @@ def read_text(prompt):
 def ask_citizen():
     """Read a name that fits in the packet."""
     while True:
-        citizen = read_text("Citizen name (anonymous complaints are not accepted): ")
+        citizen = read_text("Citizen name (anonymous petitions are not accepted): ")
         if citizen and "\x00" not in citizen:
             if len(citizen.encode("utf-8")) <= NAME_SIZE:
                 return citizen
@@ -228,7 +228,7 @@ def ask_petition(entries):
         print("Write a new petition, or type # and a number to reuse one.")
 
     while True:
-        petition = read_text("Petition (tell the Vaad what went wrong this time): ")
+        petition = read_text("Petition (tell the Vaad why you deserve today's ration): ")
 
         # Only a complete "#number" is a choice; other text is a petition.
         choice = re.fullmatch(r"#([0-9]{1,3})", petition)
@@ -287,7 +287,7 @@ def show_offer(depot_name, ip):
 def show_error(error):
     """Print a communication failure."""
     print(colored(f"Communication failed: {clean_text(str(error))}", RED))
-    print(colored("We're exhausted from all the messages. We'll be back soon.", RED))
+    print(colored("Nobody answered, as usual. Your petition is saved: type # and its number to resend it.", RED))
 
 
 def show_verdict(result, rival, rationale, seconds):
@@ -331,7 +331,7 @@ def show_statistics(stats):
 
 def depot_banner(name):
     """Return the opening screen of the Depot."""
-    return panel(f"DEPOT: {clean_text(name)}", ["Solving student problems, one unnecessary survey at a time."])
+    return panel(f"DEPOT: {clean_text(name)}", ["Rationing food, one unnecessary survey at a time."])
 
 
 def depot_dashboard(values):

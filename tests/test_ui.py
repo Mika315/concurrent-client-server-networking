@@ -78,4 +78,4 @@ class UITest(unittest.TestCase):
             self.assertIn("RATION TERMINAL - THE VAAD", text)
             self.assertIn("Welcome! We are the Vaad.", text)
             self.assertIn("connection refused", text)
-            self.assertIn("We'll be back soon.", text)
+            self.assertIn("Your petition is saved", text)

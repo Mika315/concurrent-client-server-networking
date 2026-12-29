@@ -60,7 +60,7 @@ VERDICT_SEND_TIMEOUT = 10
 
 FAKE_RIVAL_NAME = "IS Vaad"
 WORST_PETITION_FILE = Path(__file__).resolve().with_name("worst-petition.txt")
-FAKE_RIVAL_FALLBACK_TEXT = "I didn't fill out the Vaad's survey."   # used if the file is missing
+FAKE_RIVAL_FALLBACK_TEXT = "I'm not hungry, I already ate my neighbour's ration, and I didn't fill out the Vaad's survey."   # used if the file is missing
 OVERSEER_DOWN_MESSAGE = "The Overseer could not be reached. No ration was decided."
 
 
@@ -407,7 +407,7 @@ class Depot:
         else:
             name1, text1 = second.citizen, second.text
 
-        log(f"asking the Overseer: {name0!r} vs {name1!r}. Waiting for an email reply after spamming them on WhatsApp...")
+        log(f"asking the Overseer: {name0!r} vs {name1!r}. The Overseer is thinking...")
         started = time.monotonic()
         try:
             # Waiting for a slot blocks the client thread, not the accept loop.
@@ -504,7 +504,7 @@ def main():
     try:
         Depot(args.name, args.port, args.overseer, workers=args.workers).run()
     except KeyboardInterrupt:
-        print("\nDepot stopped. WhatsApp and email are officially closed. Complaints will be accepted later.")
+        print("\nDepot stopped. WhatsApp and email are officially closed. Petitions will be accepted later.")
 
 
 if __name__ == "__main__":

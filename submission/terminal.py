@@ -52,8 +52,8 @@ def request_verdict(ip, tcp_port, citizen, petition, *, show_progress=False):
         tcp.sendall(protocol.build_petition(citizen, petition))
         tcp.settimeout(VERDICT_TIMEOUT)
         if show_progress:
-            print("Your complaint has been sent. Expect another survey soon.")
-            with ui.Spinner("Waiting for our fellow Vaad members and an email reply..."):
+            print("Your petition has been sent. Expect another survey soon.")
+            with ui.Spinner("Waiting for a rival and the Overseer's verdict (they never answer emails)..."):
                 return protocol.read_verdict(tcp)
         return protocol.read_verdict(tcp)
 
@@ -121,7 +121,7 @@ def main():
         try:
             # A fresh socket per round avoids stale offers without a drain loop.
             with open_offer_socket() as udp:
-                with ui.Spinner("Waiting for Depot offers - Waiting for everyone to fill out the survey..."):
+                with ui.Spinner("Listening for Depot offers (still faster than our survey)..."):
                     ip, port, name = find_depot(udp, args.depot)
             ui.show_offer(name, ip)
             ui.show_step(3)
@@ -143,4 +143,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError):
-        print("\nTerminal stopped. WhatsApp and email are officially closed. Complaints will be accepted later.")
+        print("\nTerminal stopped. WhatsApp and email are officially closed. Petitions will be accepted later.")
