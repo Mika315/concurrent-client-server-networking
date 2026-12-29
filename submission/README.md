@@ -32,7 +32,6 @@ To use a different Overseer for a local test, pass
 - protocol.py: the shared wire format; magic cookie 0xABCDDCBA.
 - ui.py: the group-chat interface: messages, input validation, animations and
   statistics. Animations need a window of at least 72x24.
-- UI_OLD.py: the previous interface design, not used by the program.
 - best-petition.txt: a demonstration petition (paste into the Terminal).
 - worst-petition.txt: fallback rival petition, automatically read by the Depot.
 

@@ -4,7 +4,6 @@ The design is the WhatsApp group of the Vaad, and the Overseer is its admin:
 messages are chat bubbles, statistics are group polls, the eye of the Overseer
 watches while we wait, and the verdict arrives in giant letters. In a small window there is no animation,
 and when the output is not a terminal, plain text is printed.
-The previous design is kept in UI_OLD.py.
 """
 
 import random
