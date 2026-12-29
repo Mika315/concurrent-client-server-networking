@@ -52,7 +52,7 @@ def request_verdict(ip, tcp_port, citizen, petition, *, show_progress=False):
         tcp.sendall(protocol.build_petition(citizen, petition))
         tcp.settimeout(VERDICT_TIMEOUT)
         if show_progress:
-            print("Your petition has been sent. Expect another survey soon.")
+            ui.show_sent(citizen, petition)
             with ui.Spinner("Waiting for a rival and the Overseer's verdict (they never answer emails)..."):
                 return protocol.read_verdict(tcp)
         return protocol.read_verdict(tcp)

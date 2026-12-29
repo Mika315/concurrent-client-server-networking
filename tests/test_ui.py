@@ -1,6 +1,7 @@
 """User-facing output is safe to render even with untrusted server text."""
 
 import io
+import re
 import unittest
 from unittest.mock import patch
 
@@ -44,7 +45,7 @@ class UITest(unittest.TestCase):
             ui.show_step(2)
             ui.show_verdict(protocol.RESULT_UNAVAILABLE, "Boris", "down", 1.5)
             text = out.getvalue()
-            self.assertIn("[x] Write a petition  [>] Find a Depot  [ ] Wait", text)
+            self.assertIn("● Write a petition ── ◉ Find a Depot ── ○ Wait", text)
             self.assertIn("OVERSEER UNAVAILABLE", text)
             self.assertIn("Waited: 1.5s", text)
 
@@ -56,6 +57,30 @@ class UITest(unittest.TestCase):
                 patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(ui.ask_petition(stats.entries), "Please send this again")
             self.assertIn("FAIL", out.getvalue())
+
+    def test_animation_frames_keep_a_fixed_size(self):
+        sizes = {tuple(len(row) for row in ui.eye_scene(tick)) for tick in range(100)}
+        self.assertEqual(len(sizes), 1)
+        self.assertLess(max(sizes.pop()), ui.FANCY_WIDTH)
+        self.assertEqual(len({len(ui.route_line(tick)) for tick in range(100)}), 1)
+
+    def test_bubble_rows_have_equal_width_and_clean_sender(self):
+        with patch("sys.stdout.isatty", return_value=True, create=True):
+            rows = ui.bubble("Ada", "שלום 漢字 hello " * 12, mine=True).split("\n")
+        plain = [re.sub(r"\x1b\[[0-9;]*m", "", row) for row in rows]
+        self.assertEqual(len({ui.display_width(row) for row in plain}), 1)
+        self.assertIn("✓✓", plain[-1])
+
+    def test_sent_petition_appears_in_the_chat(self):
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            ui.show_sent("Ada", "I am hungry\x1b[31m")
+        self.assertIn("Ada: I am hungry", out.getvalue())
+        self.assertNotIn("\x1b", out.getvalue())
+
+    def test_giant_words_fit_the_window(self):
+        for word in ("THE VAAD", "GRANTED", "DENIED", "NO REPLY", "DEPOT"):
+            for row in ui.big_text(word):
+                self.assertLess(len(row), ui.FANCY_WIDTH)
 
     def test_bar_handles_zero_total_and_overflow(self):
         self.assertNotIn("█", ui.usage_bar(0, 0))
