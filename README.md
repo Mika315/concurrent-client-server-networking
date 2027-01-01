@@ -79,3 +79,11 @@ Local results do not establish compatibility with other teams or the real lab Ov
 The four-slot limit is a concurrency cap, not a requests-per-minute limiter. The Overseer logic is now integrated in `submission/depot.py`. For HTTP 429 and 503 responses, it honors a valid Retry-After value up to 60 seconds within its 150-second HTTP retry budget; if it exceeds either limit, it returns an unavailable result instead of retrying early. Ambiguous timeouts after a POST are not automatically replayed. HTTP sockets have a per-operation timeout (up to 45 seconds), so the retry budget is not a guaranteed wall-clock deadline for a peer that slowly streams data. The Terminal waits up to 300 seconds for a read.
 
 **Project status:** course work in progress. See [local test results](tests/RESULTS.md). Full laboratory and cross-team validation remains pending.
+
+## Team
+
+The best Vaad in the world! (Homework Team 134)
+
+- Mika Yamin
+- Bar Hana Yehezkel
+  
