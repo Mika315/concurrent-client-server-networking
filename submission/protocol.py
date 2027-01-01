@@ -181,5 +181,6 @@ def read_verdict(sock):
         raise ProtocolError(f"not a verdict (type 0x{msg_type:x})")
     if result not in (RESULT_DENIED, RESULT_GRANTED, RESULT_UNAVAILABLE):
         raise ProtocolError(f"unknown result 0x{result:x}")
-    rationale = decode_text(recv_exact(sock, text_len))
+    # Another team may cut a character in half; the result is still valid, so show it.
+    rationale = recv_exact(sock, text_len).decode("utf-8", errors="replace")
     return result, decode_name(raw_name), rationale

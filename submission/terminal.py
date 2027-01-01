@@ -2,6 +2,7 @@
 """Terminal client: UDP discovery, TCP petitions, and a network-free UI."""
 
 import argparse
+import re
 import socket
 import time
 
@@ -12,6 +13,9 @@ UDP_RECEIVE_BUFFER = 65535
 TCP_CONNECT_TIMEOUT = 5
 DISCOVERY_TIMEOUT = 20
 VERDICT_TIMEOUT = 300
+HARSH_WORDS = {"pathetic", "weak", "worthless", "useless", "lazy", "selfish", "greedy",
+               "pointless", "absurd", "disgrace", "waste", "fails", "failed", "nothing",
+               "unworthy", "irrelevant", "empty", "lacks", "worst"}
 
 
 def open_offer_socket():
@@ -58,6 +62,12 @@ def request_verdict(ip, tcp_port, citizen, petition, *, show_progress=False):
         return protocol.read_verdict(tcp)
 
 
+def harshness(rationale):
+    """Score a rationale: first by its number of harsh words, then by its length."""
+    words = re.findall(r"[a-z]+", rationale.lower())
+    return sum(word in HARSH_WORDS for word in words), len(rationale)
+
+
 class TerminalStats:
     """Track completed decisions, errors, response time and in-session history."""
 
@@ -101,7 +111,7 @@ class TerminalStats:
         self.wait_sum += seconds
         self.remember(petition, won)
         if not won:
-            self.harshest = rationale
+            self.harshest = max(self.harshest, rationale, key=harshness)
 
 
 def main():

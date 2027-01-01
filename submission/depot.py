@@ -72,7 +72,7 @@ ADJUDICATE_PATH = "/adjudicate"
 HEALTH_PATH = "/health"
 REQUEST_TIMEOUT_SECONDS = 45
 MAX_ATTEMPTS = 3
-DEFAULT_RETRY_DELAY = 2.0
+DEFAULT_RETRY_DELAY = 10.0               # 3 attempts survive a restart of about 20 seconds
 MAX_RETRY_DELAY = 60.0
 # A 150s HTTP retry budget, plus 30s pairing, 60s slot wait and up to
 # 20s for the two verdict sends, leaves a margin within the 300s Terminal wait.
